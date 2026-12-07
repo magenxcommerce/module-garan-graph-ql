@@ -39,8 +39,16 @@ The full contract is in [`etc/schema.graphqls`](etc/schema.graphqls).
 | `OrderItemInterface.garan_labels: [GaranLabel!]` | plain | Read from the snapshot column loaded with the item, so it costs no query. |
 | `Cart.garan_notice_required: Boolean` | plain | True when at least one line is not an excluded product type. |
 
-`GaranLabel.image_url` / `nested_image_url` point at PNGs in `pub/media/magenx_garan/garan/`. They are keyed by
-content hash and rendered on first request. Show `alt_text` when a URL is null.
+`GaranLabel.image_url` / `nested_image_url` point at PNGs in `pub/media/magenx_garan/label/full/` and
+`pub/media/magenx_garan/label/nested/`, sharded by the first two characters of the hash
+(`label/nested/a/b/ab12….png`). They are keyed by content hash and rendered on first request. Show `alt_text` when a
+URL is null.
+
+The two directories let the web server treat the variants differently. The nested strip (737 x 113 px) is usually
+shown far smaller, so it can go through an image resizer such as imgproxy. Serve the full label as it is.
+
+Earlier releases wrote every PNG flat to `pub/media/magenx_garan/garan/`. Keep that directory: order emails already
+sent link to it. The module no longer reads or writes it.
 
 Reads fail soft. Disabled config, invalid product data or an exception all give `null` (or an empty list), and the
 error is logged. The field never breaks a product or cart query.

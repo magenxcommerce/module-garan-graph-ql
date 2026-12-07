@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Magenx\GaranGraphQl\Test\Unit\Model\Render;
 
+use FilesystemIterator;
 use Magenx\GaranGraphQl\Model\Asset\MediaAssets;
 use Magenx\GaranGraphQl\Model\Garan\FieldFitChecker;
 use Magenx\GaranGraphQl\Model\Garan\GaranLabelData;
@@ -17,6 +18,8 @@ use Magento\Store\Model\StoreManagerInterface;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
+use RecursiveDirectoryIterator;
+use RecursiveIteratorIterator;
 
 /**
  * Renders with real GD and the fixture fonts and blanks into a temporary media directory.
@@ -65,14 +68,14 @@ class GaranPngRendererTest extends TestCase
 
     protected function tearDown(): void
     {
-        $files = glob($this->mediaRoot . '/' . GaranPngRenderer::MEDIA_PATH . '/*') ?: [];
-        array_map('unlink', $files);
-        foreach ([GaranPngRenderer::MEDIA_PATH, 'magenx_garan', ''] as $directory) {
-            $path = rtrim($this->mediaRoot . '/' . $directory, '/');
-            if (is_dir($path)) {
-                rmdir($path);
-            }
+        $entries = new RecursiveIteratorIterator(
+            new RecursiveDirectoryIterator($this->mediaRoot, FilesystemIterator::SKIP_DOTS),
+            RecursiveIteratorIterator::CHILD_FIRST
+        );
+        foreach ($entries as $entry) {
+            $entry->isDir() ? rmdir($entry->getPathname()) : unlink($entry->getPathname());
         }
+        rmdir($this->mediaRoot);
     }
 
     public function testFirstCallCreatesTwoTimesPngWithFilledFields(): void
@@ -83,7 +86,7 @@ class GaranPngRendererTest extends TestCase
         $url = $this->renderer->getUrl($label, GaranPngRenderer::VARIANT_FULL, 1);
 
         $this->assertMatchesRegularExpression(
-            '#^https://shop\.test/media/magenx_garan/garan/[0-9a-f]{40}\.png$#',
+            '#^https://shop\.test/media/magenx_garan/label/full/([0-9a-f])/([0-9a-f])/\1\2[0-9a-f]{38}\.png$#',
             (string) $url
         );
         $file = $this->mediaRoot . '/' . substr((string) $url, strlen(self::MEDIA_URL));
@@ -108,6 +111,11 @@ class GaranPngRendererTest extends TestCase
 
         $this->assertNotNull($nestedUrl);
         $this->assertNotSame($fullUrl, $nestedUrl);
+        // Each variant has its own directory, so the web server can resize the strip and leave the full label be.
+        $this->assertMatchesRegularExpression(
+            '#^https://shop\.test/media/magenx_garan/label/nested/([0-9a-f])/([0-9a-f])/\1\2[0-9a-f]{38}\.png$#',
+            (string) $nestedUrl
+        );
         $file = $this->mediaRoot . '/' . substr($nestedUrl, strlen(self::MEDIA_URL));
         $this->assertSame([737, 113], array_slice(getimagesize($file) ?: [], 0, 2));
     }
@@ -176,7 +184,7 @@ class GaranPngRendererTest extends TestCase
         $this->logger->expects($this->once())->method('error')->with($this->stringContains('Rename failed'));
 
         $this->assertNull($this->createRenderer($mediaDirectory)->getUrl($this->createLabel('Acme', 'K-100', 5.0)));
-        $this->assertSame([], glob($this->mediaRoot . '/' . GaranPngRenderer::MEDIA_PATH . '/*') ?: []);
+        $this->assertSame([], $this->listFiles());
     }
 
     public function testUnknownStoreReturnsNullAndLogs(): void
@@ -197,6 +205,24 @@ class GaranPngRendererTest extends TestCase
         $this->logger->expects($this->once())->method('error');
 
         $this->assertNull($this->renderer->getUrl($this->createLabel('Acme', 'K-100', 5.0), 'poster'));
+    }
+
+    /**
+     * Every file under the temporary media root, relative to it.
+     *
+     * @return string[]
+     */
+    private function listFiles(): array
+    {
+        $files = [];
+        $entries = new RecursiveIteratorIterator(
+            new RecursiveDirectoryIterator($this->mediaRoot, FilesystemIterator::SKIP_DOTS)
+        );
+        foreach ($entries as $entry) {
+            $files[] = substr($entry->getPathname(), strlen($this->mediaRoot) + 1);
+        }
+
+        return $files;
     }
 
     private function createRenderer(WriteInterface $mediaDirectory): GaranPngRenderer
