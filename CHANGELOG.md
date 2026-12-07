@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.1.0](https://github.com/magenxcommerce/module-garan-graph-ql/compare/v1.0.4...v1.1.0) (2026-12-07)
+
+
+### Features
+
+* store GARAN label PNGs per variant, sharded by hash ([#11](https://github.com/magenxcommerce/module-garan-graph-ql/issues/11)) ([ecdc783](https://github.com/magenxcommerce/module-garan-graph-ql/commit/ecdc78336b6f404d1c357ab5fbd331f526447e9e))
+
 ## [1.0.4](https://github.com/magenxcommerce/module-garan-graph-ql/compare/v1.0.3...v1.0.4) (2026-11-01)
 
 
