@@ -33,7 +33,16 @@ class GaranPngRenderer
      * Part of the cache key: raise when blanks, anchors or fonts change.
      */
     public const TEMPLATE_VERSION = '1';
-    public const MEDIA_PATH = 'magenx_garan/garan';
+
+    /**
+     * Root of the generated PNGs: one directory per variant, sharded by the first two characters of the hash the
+     * way Magento shards catalog images (`magenx_garan/label/nested/a/b/ab12….png`). Per-variant directories let
+     * the web server treat them differently, such as resizing the small nested strip but never the full label.
+     *
+     * Earlier releases put every PNG flat in `magenx_garan/garan/`. Leave that directory in place: emails already sent
+     * link to it. Nothing here reads or writes it any more.
+     */
+    public const MEDIA_PATH = 'magenx_garan/label';
 
     public const VARIANT_FULL = 'full';
     public const VARIANT_NESTED = 'nested';
@@ -141,7 +150,9 @@ class GaranPngRenderer
             JSON_THROW_ON_ERROR
         );
 
-        return self::MEDIA_PATH . '/' . sha1($key) . '.png';
+        $hash = sha1($key);
+
+        return sprintf('%s/%s/%s/%s/%s.png', self::MEDIA_PATH, $variant, $hash[0], $hash[1], $hash);
     }
 
     private function generate(
@@ -278,7 +289,7 @@ class GaranPngRenderer
      */
     private function write(GdImage $image, WriteInterface $mediaDirectory, string $relativePath): void
     {
-        $mediaDirectory->create(self::MEDIA_PATH);
+        $mediaDirectory->create(dirname($relativePath));
         $temporaryPath = $relativePath . '.' . bin2hex(random_bytes(6)) . '.tmp';
         try {
             if (!imagepng($image, $mediaDirectory->getAbsolutePath($temporaryPath), 9)) {
